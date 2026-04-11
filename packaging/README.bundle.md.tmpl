@@ -1,0 +1,100 @@
+# Excel Selection Context Bundle
+
+이 번들은 Python 없이 Codex + Excel 선택 컨텍스트 구성을 설치하기 위한 배포본입니다.
+
+포함 항목:
+
+- `bin\excel-selection-context-mcp.exe`
+- `bin\excel-selection-daemon.exe`
+- `third_party\excel-mcp\mcp-excel.exe`
+- `skills\excel-mcp\...`
+- `update.ps1`
+
+버전 정보:
+
+- app version: `{{APP_VERSION}}`
+- bundled excel MCP: `{{EXCEL_MCP_VERSION}}`
+
+## 요구사항
+
+- Windows 10/11
+- Microsoft Excel 데스크톱 앱
+- Codex가 설치되어 있어야 함
+
+## 설치
+
+1. zip을 원하는 위치에 압축 해제합니다.
+2. PowerShell에서 압축 해제한 폴더로 이동합니다.
+3. 아래 명령으로 설치합니다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+기본 설치 경로:
+
+```text
+%LOCALAPPDATA%\CodexExcelBundle\excel-selection-context\
+```
+
+원하면 다른 경로를 줄 수 있습니다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -InstallRoot "C:\Users\<USER>\AppData\Local\CodexExcelBundle\excel-selection-context"
+```
+
+## 설치 후 확인
+
+```powershell
+codex mcp list
+```
+
+기대 결과:
+
+- `excel` 가 `enabled`
+- `excel_selection_context_mcp` 가 `enabled`
+- `C:\Users\<USER>\.codex\skills\excel-mcp\SKILL.md` 가 생성됨
+
+실전 확인:
+
+1. 저장된 `.xlsx` 파일을 Excel에서 엽니다.
+2. 셀 하나를 선택합니다.
+3. Codex에서 아래처럼 요청합니다.
+
+```text
+현재 선택 범위 읽어줘
+```
+
+응답에 아래가 보이면 정상입니다.
+
+- `workbook_path`
+- `sheet_name`
+- `range_a1`
+- `can_open_with_excel_mcp = true`
+
+## 업데이트
+
+설치가 끝난 뒤에는 설치 폴더 안의 `update.ps1`만 실행하면 됩니다.
+
+기본 설치 경로를 썼다면:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\CodexExcelBundle\excel-selection-context\update.ps1"
+```
+
+업데이트 스크립트는 새 버전이 있으면 번들을 자동으로 내려받아 같은 설치 경로에 덮어씁니다.
+
+> 업데이트 전에는 Codex를 닫는 것이 안전합니다.
+
+## 제거
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
+```
+
+## 포함된 third-party
+
+- `sbroenne/mcp-server-excel`
+- license: `{{EXCEL_MCP_LICENSE}}`
+- source: `{{EXCEL_MCP_REPO_URL}}`
+- release: `{{EXCEL_MCP_DOWNLOAD_URL}}`

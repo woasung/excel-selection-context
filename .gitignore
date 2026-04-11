@@ -1,0 +1,15 @@
+.pytest_cache/
+.ruff_cache/
+.venv/
+build/
+dist/
+artifacts/
+bundle-staging/
+*.spec
+*.pyc
+__pycache__/
+*.egg-info/
+mcp_stdout.txt
+mcp_stderr.txt
+vendor/excel-mcp/mcp-excel.exe
+research/

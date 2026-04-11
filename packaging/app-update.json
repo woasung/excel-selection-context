@@ -1,0 +1,6 @@
+{
+  "bundle_name": "excel-selection-context-bundle",
+  "github_repo": "woasung/excel-selection-context",
+  "github_release_api_template": "https://api.github.com/repos/{repo}/releases/latest",
+  "asset_pattern": "excel-selection-context-bundle-v{version}.zip"
+}
