@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "excel-selection-context"
-version = "0.1.0"
-description = "Selection context MCP and daemon for Codex + mcp-server-excel on Windows"
+version = "0.1.1"
+description = "Selection context MCP and CLI-first Excel bundle for Codex on Windows"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

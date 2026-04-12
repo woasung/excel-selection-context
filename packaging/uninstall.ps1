@@ -38,14 +38,27 @@ function Remove-McpBlockIfMatches {
     return $ConfigText.Remove($match.Index, $match.Length).TrimEnd() + "`r`n"
 }
 
+function Remove-UserPathEntry {
+    param([string]$PathEntry)
+    $currentUserPath = [Environment]::GetEnvironmentVariable("PATH", "User")
+    if (-not $currentUserPath) {
+        return $false
+    }
+    $parts = $currentUserPath -split ";" | Where-Object { $_ -and $_ -ne $PathEntry }
+    $changed = ($parts.Count -ne ($currentUserPath -split ";" | Where-Object { $_ }).Count)
+    if ($changed) {
+        [Environment]::SetEnvironmentVariable("PATH", ($parts -join ";"), "User")
+        $env:PATH = (($env:PATH -split ";" | Where-Object { $_ -and $_ -ne $PathEntry }) -join ";")
+    }
+    return $changed
+}
+
 $configPath = if ($ConfigPath) { $ConfigPath } else { Get-CodexConfigPath }
 if (Test-Path $configPath) {
     $backupPath = "$configPath.uninstall.bak-$(Get-Date -Format 'yyyyMMddHHmmss')"
     Copy-Item -LiteralPath $configPath -Destination $backupPath -Force
     $config = Get-Content -LiteralPath $configPath -Raw
-    $excelPath = Join-Path $InstallRoot "third_party\excel-mcp\mcp-excel.exe"
     $selectionMcpPath = Join-Path $InstallRoot "bin\excel-selection-context-mcp.exe"
-    $config = Remove-McpBlockIfMatches -ConfigText $config -Name "excel" -ExpectedCommand $excelPath
     $config = Remove-McpBlockIfMatches -ConfigText $config -Name "excel_selection_context_mcp" -ExpectedCommand $selectionMcpPath
     Set-Content -LiteralPath $configPath -Value $config -Encoding utf8
     Write-Host "Updated config: $configPath"
@@ -53,7 +66,7 @@ if (Test-Path $configPath) {
 }
 
 $skillsRootPath = if ($SkillsRoot) { $SkillsRoot } else { Get-CodexSkillsRoot }
-$installedSkillRoot = Join-Path $skillsRootPath "excel-mcp"
+$installedSkillRoot = Join-Path $skillsRootPath "excel-cli"
 $markerPath = Join-Path $installedSkillRoot ".bundle-installed.json"
 if (Test-Path $markerPath) {
     try {
@@ -65,6 +78,12 @@ if (Test-Path $markerPath) {
     } catch {
         Write-Host "Skipped skill removal due to unreadable marker: $markerPath"
     }
+}
+
+$cliDir = Join-Path $InstallRoot "third_party\excel-cli"
+$pathRemoved = Remove-UserPathEntry -PathEntry $cliDir
+if ($pathRemoved) {
+    Write-Host "Removed PATH entry: $cliDir"
 }
 
 if (Test-Path $InstallRoot) {

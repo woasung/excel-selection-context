@@ -1,7 +1,3 @@
-[mcp_servers.excel]
-command = 'C:\Users\<USER>\AppData\Local\CodexExcelBundle\excel-selection-context\third_party\excel-mcp\mcp-excel.exe'
-args = []
-
 [mcp_servers.excel_selection_context_mcp]
 command = 'C:\Users\<USER>\AppData\Local\CodexExcelBundle\excel-selection-context\bin\excel-selection-context-mcp.exe'
 args = []

@@ -11,5 +11,5 @@ __pycache__/
 *.egg-info/
 mcp_stdout.txt
 mcp_stderr.txt
-vendor/excel-mcp/mcp-excel.exe
+vendor/excel-cli/excelcli.exe
 research/

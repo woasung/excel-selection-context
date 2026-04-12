@@ -143,7 +143,7 @@ function Get-ReleaseInfo {
 }
 
 function Assert-UpdateSafe {
-    $running = Get-Process -Name "excel-selection-context-mcp","excel-selection-daemon","mcp-excel" -ErrorAction SilentlyContinue
+    $running = Get-Process -Name "excel-selection-context-mcp","excel-selection-daemon","excelcli" -ErrorAction SilentlyContinue
     if ($running) {
         $names = ($running | Select-Object -ExpandProperty ProcessName -Unique) -join ", "
         throw "Close Codex and any running Excel bundle processes before updating. Running processes: $names"

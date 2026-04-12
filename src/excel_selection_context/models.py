@@ -35,7 +35,7 @@ class BridgeInfo(BaseModel):
 
 
 class HealthResponse(BaseModel):
-    bridge_version: str = "0.1.0"
+    bridge_version: str = "0.1.1"
     pid: int
     port: int
     started_at: str
