@@ -21,9 +21,11 @@ WORK_DIR = ARTIFACTS_DIR / "pyinstaller-work"
 DIST_DIR = ARTIFACTS_DIR / "pyinstaller-dist"
 SPECS_DIR = ARTIFACTS_DIR / "pyinstaller-spec"
 STAGING_DIR = ARTIFACTS_DIR / "bundle-staging"
-MANIFEST_PATH = PACKAGING_DIR / "third_party" / "excel-cli.json"
+CLI_MANIFEST_PATH = PACKAGING_DIR / "third_party" / "excel-cli.json"
+MCP_MANIFEST_PATH = PACKAGING_DIR / "third_party" / "excel-mcp.json"
 APP_UPDATE_PATH = PACKAGING_DIR / "app-update.json"
-SKILL_SOURCE_DIR = PACKAGING_DIR / "skills" / "excel-cli"
+CLI_SKILL_SOURCE_DIR = PACKAGING_DIR / "skills" / "excel-cli"
+MCP_SKILL_SOURCE_DIR = PACKAGING_DIR / "skills" / "excel-mcp"
 
 
 def read_project_version() -> str:
@@ -31,8 +33,8 @@ def read_project_version() -> str:
     return data["project"]["version"]
 
 
-def read_manifest() -> dict:
-    return json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+def read_manifest(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def read_app_update() -> dict:
@@ -102,18 +104,21 @@ def run_pyinstaller(entry: Path, name: str) -> Path:
     return exe
 
 
-def download_excel_cli(manifest: dict) -> Path:
+def download_release_binary(manifest: dict, extract_dir_name: str) -> Path:
     zip_path = ARTIFACTS_DIR / manifest["expected_filename"]
-    req = urllib.request.Request(manifest["download_url"], headers={"User-Agent": "Mozilla/5.0"})
+    req = urllib.request.Request(
+        manifest["download_url"],
+        headers={"User-Agent": "Mozilla/5.0"},
+    )
     with urllib.request.urlopen(req) as response:
         zip_path.write_bytes(response.read())
-    extract_dir = ARTIFACTS_DIR / "excel-cli-extract"
+    extract_dir = ARTIFACTS_DIR / extract_dir_name
     extract_dir.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(zip_path) as archive:
         archive.extractall(extract_dir)
     exe_path = extract_dir / manifest["binary_relative_path"]
     if not exe_path.exists():
-        raise RuntimeError(f"Bundled excel CLI binary not found: {exe_path}")
+        raise RuntimeError(f"Bundled binary not found: {exe_path}")
     return exe_path
 
 
@@ -126,29 +131,39 @@ def render_template(path: Path, replacements: dict[str, str]) -> str:
 
 def stage_bundle(
     app_version: str,
-    manifest: dict,
+    cli_manifest: dict,
+    mcp_manifest: dict,
     app_update: dict,
-    mcp_exe: Path,
+    selection_mcp_exe: Path,
     daemon_exe: Path,
-    excel_exe: Path,
+    excel_cli_exe: Path,
+    excel_mcp_exe: Path,
 ) -> Path:
     bundle_root = STAGING_DIR / f"excel-selection-context-bundle-v{app_version}"
     bin_dir = bundle_root / "bin"
-    excel_dir = bundle_root / "third_party" / "excel-cli"
-    skill_dir = bundle_root / "skills" / "excel-cli"
+    cli_dir = bundle_root / "third_party" / "excel-cli"
+    mcp_dir = bundle_root / "third_party" / "excel-mcp"
+    cli_skill_dir = bundle_root / "skills" / "excel-cli"
+    mcp_skill_dir = bundle_root / "skills" / "excel-mcp"
     bin_dir.mkdir(parents=True, exist_ok=True)
-    excel_dir.mkdir(parents=True, exist_ok=True)
-    skill_dir.parent.mkdir(parents=True, exist_ok=True)
+    cli_dir.mkdir(parents=True, exist_ok=True)
+    mcp_dir.mkdir(parents=True, exist_ok=True)
+    cli_skill_dir.parent.mkdir(parents=True, exist_ok=True)
 
-    shutil.copy2(mcp_exe, bin_dir / mcp_exe.name)
+    shutil.copy2(selection_mcp_exe, bin_dir / selection_mcp_exe.name)
     shutil.copy2(daemon_exe, bin_dir / daemon_exe.name)
-    shutil.copy2(excel_exe, excel_dir / "excelcli.exe")
+    shutil.copy2(excel_cli_exe, cli_dir / "excelcli.exe")
+    shutil.copy2(excel_mcp_exe, mcp_dir / "mcp-excel.exe")
     shutil.copy2(PACKAGING_DIR / "install.ps1", bundle_root / "install.ps1")
     shutil.copy2(PACKAGING_DIR / "uninstall.ps1", bundle_root / "uninstall.ps1")
     shutil.copy2(PACKAGING_DIR / "update.ps1", bundle_root / "update.ps1")
-    if not SKILL_SOURCE_DIR.exists():
-        raise RuntimeError(f"Bundled skill source not found: {SKILL_SOURCE_DIR}")
-    shutil.copytree(SKILL_SOURCE_DIR, skill_dir, dirs_exist_ok=True)
+
+    if not CLI_SKILL_SOURCE_DIR.exists():
+        raise RuntimeError(f"Bundled CLI skill source not found: {CLI_SKILL_SOURCE_DIR}")
+    if not MCP_SKILL_SOURCE_DIR.exists():
+        raise RuntimeError(f"Bundled MCP skill source not found: {MCP_SKILL_SOURCE_DIR}")
+    shutil.copytree(CLI_SKILL_SOURCE_DIR, cli_skill_dir, dirs_exist_ok=True)
+    shutil.copytree(MCP_SKILL_SOURCE_DIR, mcp_skill_dir, dirs_exist_ok=True)
 
     bundle_manifest = {
         "appVersion": app_version,
@@ -166,10 +181,16 @@ def stage_bundle(
             "bundleName": app_update["bundle_name"],
         },
         "bundledExcelCli": {
-            "name": manifest["name"],
-            "vendor": manifest["vendor"],
-            "version": manifest["version"],
-            "repoUrl": manifest["repo_url"],
+            "name": cli_manifest["name"],
+            "vendor": cli_manifest["vendor"],
+            "version": cli_manifest["version"],
+            "repoUrl": cli_manifest["repo_url"],
+        },
+        "bundledExcelMcp": {
+            "name": mcp_manifest["name"],
+            "vendor": mcp_manifest["vendor"],
+            "version": mcp_manifest["version"],
+            "repoUrl": mcp_manifest["repo_url"],
         },
     }
     (bundle_root / "bundle-manifest.json").write_text(
@@ -179,12 +200,18 @@ def stage_bundle(
 
     replacements = {
         "APP_VERSION": app_version,
-        "EXCEL_CLI_NAME": manifest["name"],
-        "EXCEL_CLI_VENDOR": manifest["vendor"],
-        "EXCEL_CLI_VERSION": manifest["version"],
-        "EXCEL_CLI_LICENSE": manifest["license"],
-        "EXCEL_CLI_REPO_URL": manifest["repo_url"],
-        "EXCEL_CLI_DOWNLOAD_URL": manifest["download_url"],
+        "EXCEL_CLI_NAME": cli_manifest["name"],
+        "EXCEL_CLI_VENDOR": cli_manifest["vendor"],
+        "EXCEL_CLI_VERSION": cli_manifest["version"],
+        "EXCEL_CLI_LICENSE": cli_manifest["license"],
+        "EXCEL_CLI_REPO_URL": cli_manifest["repo_url"],
+        "EXCEL_CLI_DOWNLOAD_URL": cli_manifest["download_url"],
+        "EXCEL_MCP_NAME": mcp_manifest["name"],
+        "EXCEL_MCP_VENDOR": mcp_manifest["vendor"],
+        "EXCEL_MCP_VERSION": mcp_manifest["version"],
+        "EXCEL_MCP_LICENSE": mcp_manifest["license"],
+        "EXCEL_MCP_REPO_URL": mcp_manifest["repo_url"],
+        "EXCEL_MCP_DOWNLOAD_URL": mcp_manifest["download_url"],
     }
     (bundle_root / "README.bundle.md").write_text(
         render_template(PACKAGING_DIR / "README.bundle.md.tmpl", replacements),
@@ -208,13 +235,30 @@ def create_zip(bundle_root: Path) -> Path:
 
 def main() -> int:
     app_version = read_project_version()
-    manifest = read_manifest()
+    cli_manifest = read_manifest(CLI_MANIFEST_PATH)
+    mcp_manifest = read_manifest(MCP_MANIFEST_PATH)
     app_update = read_app_update()
     clean_artifacts()
-    mcp_exe = run_pyinstaller(ROOT / "scripts" / "entrypoint_mcp.py", "excel-selection-context-mcp")
-    daemon_exe = run_pyinstaller(ROOT / "scripts" / "entrypoint_daemon.py", "excel-selection-daemon")
-    excel_exe = download_excel_cli(manifest)
-    bundle_root = stage_bundle(app_version, manifest, app_update, mcp_exe, daemon_exe, excel_exe)
+    selection_mcp_exe = run_pyinstaller(
+        ROOT / "scripts" / "entrypoint_mcp.py",
+        "excel-selection-context-mcp",
+    )
+    daemon_exe = run_pyinstaller(
+        ROOT / "scripts" / "entrypoint_daemon.py",
+        "excel-selection-daemon",
+    )
+    excel_cli_exe = download_release_binary(cli_manifest, "excel-cli-extract")
+    excel_mcp_exe = download_release_binary(mcp_manifest, "excel-mcp-extract")
+    bundle_root = stage_bundle(
+        app_version,
+        cli_manifest,
+        mcp_manifest,
+        app_update,
+        selection_mcp_exe,
+        daemon_exe,
+        excel_cli_exe,
+        excel_mcp_exe,
+    )
     zip_path = create_zip(bundle_root)
     print(f"Bundle created: {zip_path}")
     return 0

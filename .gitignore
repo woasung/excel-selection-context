@@ -12,4 +12,5 @@ __pycache__/
 mcp_stdout.txt
 mcp_stderr.txt
 vendor/excel-cli/excelcli.exe
+vendor/excel-mcp/mcp-excel.exe
 research/

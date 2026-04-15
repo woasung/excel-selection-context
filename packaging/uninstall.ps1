@@ -53,22 +53,17 @@ function Remove-UserPathEntry {
     return $changed
 }
 
-$configPath = if ($ConfigPath) { $ConfigPath } else { Get-CodexConfigPath }
-if (Test-Path $configPath) {
-    $backupPath = "$configPath.uninstall.bak-$(Get-Date -Format 'yyyyMMddHHmmss')"
-    Copy-Item -LiteralPath $configPath -Destination $backupPath -Force
-    $config = Get-Content -LiteralPath $configPath -Raw
-    $selectionMcpPath = Join-Path $InstallRoot "bin\excel-selection-context-mcp.exe"
-    $config = Remove-McpBlockIfMatches -ConfigText $config -Name "excel_selection_context_mcp" -ExpectedCommand $selectionMcpPath
-    Set-Content -LiteralPath $configPath -Value $config -Encoding utf8
-    Write-Host "Updated config: $configPath"
-    Write-Host "Backup config: $backupPath"
-}
-
-$skillsRootPath = if ($SkillsRoot) { $SkillsRoot } else { Get-CodexSkillsRoot }
-$installedSkillRoot = Join-Path $skillsRootPath "excel-cli"
-$markerPath = Join-Path $installedSkillRoot ".bundle-installed.json"
-if (Test-Path $markerPath) {
+function Remove-BundledSkill {
+    param(
+        [string]$SkillsRootPath,
+        [string]$SkillName,
+        [string]$InstallRoot
+    )
+    $installedSkillRoot = Join-Path $SkillsRootPath $SkillName
+    $markerPath = Join-Path $installedSkillRoot ".bundle-installed.json"
+    if (-not (Test-Path $markerPath)) {
+        return
+    }
     try {
         $marker = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json
         if ($marker.installRoot -eq $InstallRoot) {
@@ -79,6 +74,24 @@ if (Test-Path $markerPath) {
         Write-Host "Skipped skill removal due to unreadable marker: $markerPath"
     }
 }
+
+$configPath = if ($ConfigPath) { $ConfigPath } else { Get-CodexConfigPath }
+if (Test-Path $configPath) {
+    $backupPath = "$configPath.uninstall.bak-$(Get-Date -Format 'yyyyMMddHHmmss')"
+    Copy-Item -LiteralPath $configPath -Destination $backupPath -Force
+    $config = Get-Content -LiteralPath $configPath -Raw
+    $selectionMcpPath = Join-Path $InstallRoot "bin\excel-selection-context-mcp.exe"
+    $excelMcpPath = Join-Path $InstallRoot "third_party\excel-mcp\mcp-excel.exe"
+    $config = Remove-McpBlockIfMatches -ConfigText $config -Name "excel_selection_context_mcp" -ExpectedCommand $selectionMcpPath
+    $config = Remove-McpBlockIfMatches -ConfigText $config -Name "excel" -ExpectedCommand $excelMcpPath
+    Set-Content -LiteralPath $configPath -Value $config -Encoding utf8
+    Write-Host "Updated config: $configPath"
+    Write-Host "Backup config: $backupPath"
+}
+
+$skillsRootPath = if ($SkillsRoot) { $SkillsRoot } else { Get-CodexSkillsRoot }
+Remove-BundledSkill -SkillsRootPath $skillsRootPath -SkillName "excel-cli" -InstallRoot $InstallRoot
+Remove-BundledSkill -SkillsRootPath $skillsRootPath -SkillName "excel-mcp" -InstallRoot $InstallRoot
 
 $cliDir = Join-Path $InstallRoot "third_party\excel-cli"
 $pathRemoved = Remove-UserPathEntry -PathEntry $cliDir

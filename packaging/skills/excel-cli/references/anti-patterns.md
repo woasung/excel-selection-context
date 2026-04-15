@@ -1,437 +1,168 @@
 # Anti-Patterns to Avoid
 
-These patterns cause data loss, poor performance, or user frustration. Avoid them.
+These patterns create data loss, wasted turns, poor performance, or confusing user experience. Avoid them.
 
 ## Redundant Formatting Anti-Pattern
 
-### The Problem
+Do not apply the same formatting payload to the same target multiple times when one command would do.
 
-Applying the same formatting to the same range more than once in a workflow:
+Prefer:
 
-```
-WRONG: Applying bold repeatedly
+- one formatting payload per target
+- one shared multi-range formatting call when the payload is identical
 
-range_format(action: 'format-range', rangeAddress: 'A1:D1', bold: true)
-// ... other operations ...
-range_format(action: 'format-range', rangeAddress: 'A1:D1', bold: true, fillColor: '#4472C4')
-// Bold was already applied - the second call re-applies it unnecessarily
-```
+Avoid:
 
-Also wrong: calling `format-range` separately for each property instead of combining:
-
-```
-WRONG: Separate calls for each property
-
-range_format(action: 'format-range', rangeAddress: 'A1:D1', bold: true)
-range_format(action: 'format-range', rangeAddress: 'A1:D1', fillColor: '#4472C4')
-range_format(action: 'format-range', rangeAddress: 'A1:D1', fontColor: '#FFFFFF')
-range_format(action: 'format-range', rangeAddress: 'A1:D1', horizontalAlignment: 'center')
-```
-
-### The Solution
-
-Apply all formatting properties for a range in **one** `format-range` call:
-
-```
-CORRECT: One call per range
-
-range_format(action: 'format-range', rangeAddress: 'A1:D1',
-    bold: true, fillColor: '#4472C4', fontColor: '#FFFFFF', horizontalAlignment: 'center')
-```
-
-Apply each formatting operation **once**. If a subsequent step explicitly changes a property (e.g., "now make the title red"), apply it again — otherwise don't.
-
-If the same formatting applies to multiple disjoint ranges, do not repeat `format-range` for each target:
-
-```
-WRONG: Repeating the same shared formatting payload
-
-range_format(action: 'format-range', rangeAddress: 'A1:D1', bold: true, fillColor: '#4472C4', fontColor: '#FFFFFF')
-range_format(action: 'format-range', rangeAddress: 'A12:D12', bold: true, fillColor: '#4472C4', fontColor: '#FFFFFF')
-range_format(action: 'format-range', rangeAddress: 'A24:D24', bold: true, fillColor: '#4472C4', fontColor: '#FFFFFF')
-```
-
-```
-CORRECT: One shared multi-range formatting call
-
-range_format(action: 'format-ranges',
-    rangeAddresses: ['A1:D1', 'A12:D12', 'A24:D24'],
-    bold: true, fillColor: '#4472C4', fontColor: '#FFFFFF')
-```
-
-### When Multiple Calls ARE Appropriate
-
-- Applying different formatting to different ranges
-- A later step explicitly overrides a previously set property
-- Applying a style (`set-style`) on top of individual properties (different actions)
+- repeating the same format command later in the workflow without an intentional change
+- splitting one visual change into many tiny commands
 
 ## Wrong Style System Anti-Pattern
 
-### The Problem
+Do not use plain cell formatting to fight an object that has its own style system.
 
-Applying `range_format` to cells that belong to an object with its own style system:
+Examples:
 
-```
-WRONG: Formatting a table header row with range_format
+- Tables should use table styles
+- Charts should use chart configuration and chart styles
+- PivotTables should not rely on ad-hoc cell formatting that disappears on refresh
 
-table(action: 'create', tableName: 'Sales', rangeAddress: 'A1:D10')
-range_format(action: 'format-range', rangeAddress: 'A1:D1', bold: true, fillColor: '#4472C4')
-// The table style already controls header appearance — this creates an inconsistent override
-```
-
-```
-WRONG: Formatting PivotTable cells
-
-pivottable(action: 'create-from-table', ...)
-range_format(action: 'format-range', rangeAddress: 'B3:B20', fillColor: '#E2EFDA')
-// Formatting is wiped on the next pivottable(refresh)
-```
-
-### The Solution
-
-Use the style system that belongs to each object type:
-
-```
-CORRECT: Table visual styling — one call at creation or via set-style
-
-table(action: 'create', tableName: 'Sales', rangeAddress: 'A1:D10',
-    tableStyle: 'TableStyleMedium2')
-```
-
-| Object | Correct style approach | Do NOT use |
-|--------|----------------------|------------|
-| Excel Tables | `table(action:'set-style')` or `tableStyle` on create | `range_format` on header/data rows |
-| PivotTables | Not supported — leave default | `range_format` (wiped on refresh) |
-| Charts | `chart_config(action:'set-style', styleNumber: 1-48)` | `range_format` |
-| Plain cells/ranges | `range_format` | — |
+Use the styling mechanism that belongs to the object type.
 
 ## Delete-and-Rebuild Anti-Pattern
 
-### The Problem
+Do not delete and recreate large workbook structures just to make a small change.
 
-Deleting entire structures to make small changes:
+Prefer:
 
-```
-WRONG: User wants to update cell B5
+- direct cell updates
+- targeted table, worksheet, or chart changes
 
-table(action: 'delete', tableName: 'SalesData')
-range(action: 'set-values', values: [[entire dataset with B5 fixed]])
-table(action: 'create', tableName: 'SalesData', ...)
-```
+Avoid rebuilds unless:
 
-This destroys:
-- Cell formatting
-- Conditional formatting rules
-- Data validation
-- Named ranges pointing to the table
-- PivotTable connections
-- DAX measures referencing the table
-
-### The Solution
-
-Use targeted modifications:
-
-```
-CORRECT: Update only the changed cell
-
-range(action: 'set-values', rangeAddress: 'B5', values: [[newValue]])
-```
-
-### When Rebuild IS Appropriate
-
-- Fundamentally restructuring data (different columns)
-- Converting between table types
-- User explicitly requests replacement
+- the structure is fundamentally changing
+- the user explicitly requested replacement
 
 ## Discovery Loop Anti-Pattern
 
-### The Problem
+Do not repeat discovery commands without acting on the results.
 
-Repeating `file(list)`, `worksheet(list)`, or `table(list)` multiple times without taking action:
+Examples of waste:
 
-```
-WRONG: Looping on discovery after an error
+- repeatedly calling `session list`
+- repeatedly listing sheets or tables after you already have the answer
+- reopening discovery after every minor error instead of fixing the actual prerequisite
 
-worksheet(action: 'list')           → gets sheet list
-worksheet(action: 'list')           → gets same sheet list again
-file(action: 'list')                → gets session list
-worksheet(action: 'list')           → gets same sheet list again
-... (dozens of repetitions)
-```
+Rule:
 
-This burns tokens, costs money, and never completes the task.
+- max 2 retries for a session or file operation
+- do not run discovery commands more than twice in a row without taking an action
 
-### The Solution
-
-If you already have a sessionId, use it. Do not rediscover:
-
-```
-CORRECT: Use the sessionId you already have
-
-Error: "session expired"
-→ file(action: 'open', path: original_path)  ← Re-open once, get new sessionId
-→ Continue with the new sessionId immediately
-```
-
-### The Rule
-
-- **Max 2 retries** for any session or file operation
-- After 2 failures: stop retrying, report the error, end your response
-- **Never call `list`, `worksheet(list)`, or `table(list)` more than twice in a row** without doing something with the result
+If a session expired, reopen once, capture the new session ID, and continue immediately.
 
 ## Confirmation Loop Anti-Pattern
 
-### The Problem
+Do not ask for confirmation on every routine step.
 
-Asking for confirmation on every operation:
+Bad pattern:
 
-```
-WRONG:
+- ask to create the file
+- ask where to place the file
+- ask whether to add headers
+- ask whether to format columns
 
-User: "Create a sales report"
-AI: "Would you like me to create a new Excel file for the sales report?"
-User: "Yes"
-AI: "What would you like to name the file?"
-User: "sales_report.xlsx"
-AI: "Should I create it in your Documents folder?"
-User: "Yes"
-AI: "The file has been created. Would you like me to add headers?"
-... (10 more questions)
-```
+Good pattern:
 
-### The Solution
+- execute reasonable defaults when the target is already clear
+- report what you created or changed
+- ask only when ambiguity affects the write target, destructive behavior, or user preference
 
-Execute with reasonable defaults, report results:
+You should still ask when:
 
-```
-CORRECT:
-
-User: "Create a sales report"
-AI: "Created sales report at C:\Users\You\Documents\sales_report.xlsx with the following structure:
-- Sheet 'Summary' with headers: Date, Product, Region, Sales
-- Ready for data entry
-
-What data would you like to add?"
-```
-
-### When to Ask
-
-- Genuinely ambiguous requests
-- Destructive operations on existing data
-- User explicitly asked for options
+- the workbook, sheet, or range target is unclear
+- the operation is destructive
+- the user explicitly wants options
 
 ## Wrong Cell Update Anti-Pattern
 
-### The Problem
+Do not read a huge range, modify one cell in memory, then write the whole block back.
 
-Reading entire range, modifying in memory, writing entire range back:
+Prefer:
 
-```
-WRONG: Update one cell by rewriting thousands
+- writing only the changed cell or range
 
-data = range(action: 'get-values', rangeAddress: 'A1:Z1000')
-data[4][1] = "new value"  // Modify row 5, column B
-range(action: 'set-values', rangeAddress: 'A1', values: data)
-```
+This avoids:
 
-This:
-- Transfers megabytes unnecessarily
-- Risks data corruption if interrupted
-- Destroys formulas (values only, not formulas)
-- Loses cell formatting
+- unnecessary transfer size
+- accidental formula loss
+- formatting loss
+- broader corruption risk
 
-### The Solution
+## Background Session Leak Anti-Pattern
 
-Write only the changed cells:
+Do not leave hidden or background sessions open after their work is complete.
 
-```
-CORRECT: Direct cell update
+Bad pattern:
 
-range(action: 'set-values', rangeAddress: 'B5', values: [["new value"]])
-```
+- open file A
+- open file B
+- open file C
+- save none or leave them all open
 
-## Session Leak Anti-Pattern
+Preferred behavior:
 
-### The Problem
+- background or batch workflows: `session close --save`
+- interactive user-inspection workflows: `session save`, then keep the workbook open
 
-Opening files without closing them:
-
-```
-WRONG: Session accumulation
-
-file(action: 'open', filePath: 'file1.xlsx')  // Session 1
-file(action: 'open', filePath: 'file2.xlsx')  // Session 2
-file(action: 'open', filePath: 'file3.xlsx')  // Session 3
-// ... never closed
-```
-
-Results:
-- Excel processes accumulate
-- Memory usage grows
-- File locks prevent other access
-- System becomes unresponsive
-
-### The Solution
-
-Always close sessions:
-
-```
-CORRECT: Proper lifecycle
-
-session1 = file(action: 'open', path: 'file1.xlsx')
-// ... work with file1 ...
-file(action: 'close', sessionId: session1, save: true)
-
-session2 = file(action: 'open', path: 'file2.xlsx')
-// ... work with file2 ...
-file(action: 'close', sessionId: session2, save: true)
-```
+Do not auto-close a workbook the user is actively watching unless they asked for that.
 
 ## Ignoring Error Context Anti-Pattern
 
-### The Problem
+Do not rerun a failing command without reading the error.
 
-Retrying failed operations without reading the error:
+Instead:
 
-```
-WRONG: Blind retry
+1. read the error
+2. fix the prerequisite or parameter
+3. retry once with the corrected command
 
-datamodel(action: 'create-measure', ...) → Error: Table not in Data Model
-datamodel(action: 'create-measure', ...) → Error: Table not in Data Model
-datamodel(action: 'create-measure', ...) → Error: Table not in Data Model
-```
+Examples:
 
-### The Solution
-
-Read and act on error context:
-
-```
-CORRECT: Error-driven correction
-
-datamodel(action: 'create-measure', ...) 
-→ Error: Table 'Sales' not in Data Model
-→ Suggested: table(action: 'add-to-data-model', tableName: 'Sales')
-
-table(action: 'add-to-data-model', tableName: 'Sales')  // Fix prerequisite
-datamodel(action: 'create-measure', ...)  // Now succeeds
-```
+- add table to Data Model before creating DAX measures
+- evaluate Power Query code before persisting it
+- reopen a session if the session ID expired
 
 ## Number Format Locale Anti-Pattern
 
-### The Problem
+Do not use locale-specific format codes in commands.
 
-Using locale-specific format codes:
+Use US-style format codes such as:
 
-```
-WRONG: German/European format
+- `#,##0.00`
+- `0.00%`
+- `mm/dd/yyyy`
 
-range(action: 'set-number-format', formatCode: '#.##0,00')  // German
-range(action: 'set-number-format', formatCode: '# ##0,00')  // French
-```
-
-### The Solution
-
-Always use US format codes (Excel translates automatically):
-
-```
-CORRECT: US format codes (universal)
-
-range(action: 'set-number-format', formatCode: '#,##0.00')
-```
-
-Excel displays the result in the user's locale setting, but the API requires US format input.
+Excel will translate the display to the user's locale.
 
 ## Load Destination Mismatch Anti-Pattern
 
-### The Problem
+Do not load Power Query output to the wrong destination for the workflow.
 
-Wrong load destination for the workflow:
+Examples:
 
-```
-WRONG: Loading to worksheet when DAX is needed
+- DAX and PivotTable workflow -> load to `data-model` or `both`
+- plain cell inspection workflow -> load to `worksheet`
 
-powerquery(action: 'create', loadDestination: 'worksheet', ...)
-datamodel(action: 'create-measure', ...)  // FAILS: table not in Data Model
-```
-
-### The Solution
-
-Match load destination to workflow:
-
-```
-CORRECT: Load to Data Model for DAX workflows
-
-powerquery(action: 'create', loadDestination: 'data-model', ...)
-powerquery(action: 'refresh', ...)
-datamodel(action: 'create-measure', ...)  // Works
-```
-
-| Workflow Goal | Load Destination |
-|---------------|------------------|
-| View data in cells | `worksheet` |
-| Use in DAX/PivotTables | `data-model` |
-| Both viewing and DAX | `both` |
-| Intermediate staging | `connection-only` |
+Match destination to intended downstream use.
 
 ## Skipping Power Query Evaluate Anti-Pattern
 
-### The Problem
+Do not persist untested M code when a test-first flow is available.
 
-Creating or updating Power Query queries without testing M code first:
+Preferred flow:
 
-```
-WRONG: Creating permanent query with untested M code
+1. evaluate M code first
+2. fix syntax or source issues
+3. create or update the query
+4. refresh or load it
 
-powerquery(action: 'create', mCode: '...', ...)
-// M code has syntax error → COM exception with cryptic message
-// Now workbook is polluted with broken query
-```
-
-This causes:
-- Broken queries persisted in workbook
-- Cryptic COM exceptions instead of helpful M error messages
-- Need manual Excel cleanup to remove broken queries
-- Wasted time debugging in wrong layer
-
-### The Solution
-
-Always evaluate M code BEFORE creating permanent queries:
-
-```
-CORRECT: Test-first development workflow
-
-// Step 1: Test M code without persisting
-powerquery(action: 'evaluate', mCode: '...')
-// → Returns actual data preview with columns and rows
-// → Better error messages if M code has issues
-
-// Step 2: Create permanent query with validated code
-powerquery(action: 'create', mCode: '...', ...)
-
-// Step 3: Load data to destination
-powerquery(action: 'refresh', ...)
-```
-
-**Benefits:**
-- Catch syntax errors and missing sources BEFORE persisting
-- See actual data preview (columns, sample rows)
-- Better error messages than COM exceptions
-- No cleanup needed - temporary objects auto-deleted
-- Like a REPL for M code
-
-### When Evaluate IS Optional
-
-- Trivial literal tables: `#table({"Column1"}, {{123}})`
-- M code already validated in previous evaluate call
-- Copying known-working query from another workbook
-
-### When to Retry With Evaluate
-
-If create/update fails with COM error, use evaluate to get detailed Power Query error message:
-
-```
-powerquery(action: 'create', ...)  // → COM exception
-powerquery(action: 'evaluate', mCode: '...')  // → Detailed M error
-// Fix M code based on error
-powerquery(action: 'create', ...)  // → Success
-```
+This keeps broken queries out of the workbook and gives better diagnostics earlier.

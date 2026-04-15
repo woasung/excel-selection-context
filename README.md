@@ -1,14 +1,19 @@
 # Excel Selection Context for Codex
 
-Windows Excel에서 현재 선택 범위를 읽어 Codex에 전달하는 보조 MCP와, 실제 Excel 작업을 `excelcli.exe`로 수행하는 CLI-first 배포 프로젝트입니다.
+이 프로젝트는 Windows Excel에서 현재 선택 범위를 읽어 Codex에 전달하는 보조 MCP와, 실제 Excel 작업을 수행하는 **hybrid Excel runtime** 번들입니다.
 
 최종 구조는 아래와 같습니다.
 
 - `excel_selection_context_mcp`: 현재 또는 마지막으로 포커스된 Excel의 `workbook/sheet/range`를 읽는 MCP
 - `selection_daemon`: Excel 상태를 추적하는 로컬 백그라운드 프로세스
-- `excelcli.exe`: 실제 Excel 열기, 쓰기, 서식, 차트, 피벗, Power Query, VBA 등을 수행하는 CLI 엔진
+- `mcp-excel.exe`: 분석, 탐색, 요약, 구조 파악을 위한 Excel MCP 엔진
+- `excelcli.exe`: 명시적 수정, batch, bulk write, 성능 민감 작업을 위한 Excel CLI 엔진
 
-이 프로젝트는 `mcp-excel.exe`를 메인 실행 엔진으로 쓰지 않습니다. Codex는 `excel_selection_context_mcp`를 통해 문맥을 읽고, 실제 변경은 `excelcli`를 shell command로 실행합니다.
+기본 라우팅 규칙:
+
+- **분석/탐색/읽기/요약/구조 질문**: `excel` MCP
+- **selection 기반 explicit write**, **명시적 path/range write**, **10+ 명령**, **batch**, **bulk write**: `excelcli`
+- **현재 선택 범위 문맥**: `excel_selection_context_mcp`
 
 ## 빠른 배포
 
@@ -18,7 +23,9 @@ Windows Excel에서 현재 선택 범위를 읽어 Codex에 전달하는 보조 
 
 - `bin\excel-selection-context-mcp.exe`
 - `bin\excel-selection-daemon.exe`
+- `third_party\excel-mcp\mcp-excel.exe`
 - `third_party\excel-cli\excelcli.exe`
+- `skills\excel-mcp\...`
 - `skills\excel-cli\...`
 - `install.ps1`
 - `update.ps1`
@@ -50,25 +57,28 @@ artifacts\excel-selection-context-bundle-v<version>.zip
 
 Python 3.10은 지원하지 않습니다.
 
-### 1. `excelcli.exe` 준비
+### 1. ExcelMcp 바이너리 준비
 
-개발 환경에서는 upstream `excelcli.exe`를 vendor 경로에 둡니다.
+개발 환경에서는 upstream standalone executables를 `vendor` 아래에 둡니다.
 
 - GitHub Releases: `https://github.com/sbroenne/mcp-server-excel/releases/latest`
 - 공식 문서: `https://excelmcpserver.dev/`
 
-권장 절차:
+권장 배치:
 
-1. latest release에서 `ExcelMcp-CLI-{version}-windows.zip` 다운로드
-2. `excelcli.exe`를 `<repo>\vendor\excel-cli\excelcli.exe`에 배치
+1. latest release에서 `ExcelMcp-MCP-Server-{version}-windows.zip` 다운로드
+2. `mcp-excel.exe`를 `<repo>\vendor\excel-mcp\mcp-excel.exe`에 배치
+3. latest release에서 `ExcelMcp-CLI-{version}-windows.zip` 다운로드
+4. `excelcli.exe`를 `<repo>\vendor\excel-cli\excelcli.exe`에 배치
 
 로컬 확인:
 
 ```powershell
+& .\vendor\excel-mcp\mcp-excel.exe --help
 & .\vendor\excel-cli\excelcli.exe --version
 ```
 
-필요하면 개발 셸에서 임시로 PATH에 추가할 수 있습니다.
+필요하면 개발 셸에서 `excelcli`만 임시 PATH에 추가할 수 있습니다.
 
 ```powershell
 $env:PATH = "$PWD\vendor\excel-cli;$env:PATH"
@@ -85,12 +95,16 @@ pip install -e .[dev]
 
 ### 3. Codex 설정
 
-이 프로젝트가 Codex에 등록하는 MCP는 `excel_selection_context_mcp` 하나뿐입니다.
+개발 환경에서 Codex에 등록하는 MCP는 아래 두 개입니다.
 
 ```toml
 [mcp_servers.excel_selection_context_mcp]
 command = 'C:\Path\To\python.exe'
 args = ['-m', 'excel_selection_context.mcp.server']
+
+[mcp_servers.excel]
+command = 'C:\Path\To\repo\vendor\excel-mcp\mcp-excel.exe'
+args = []
 ```
 
 Python 경로 확인:
@@ -111,25 +125,28 @@ python -m pytest tests/unit -q
 $env:PYTHON = (Get-Command python).Source
 powershell -ExecutionPolicy Bypass -File .\scripts\smoke_test_daemon.ps1
 codex mcp list
+& .\vendor\excel-mcp\mcp-excel.exe --help
 & .\vendor\excel-cli\excelcli.exe --version
 ```
 
 기대 결과:
 
 - `excel_selection_context_mcp`가 `enabled`
-- `excelcli.exe`가 정상 실행
-- 저장된 workbook을 Excel에서 열고 범위를 선택하면 selection context를 읽을 수 있음
+- `excel`이 `enabled`
+- `mcp-excel.exe`와 `excelcli.exe`가 정상 실행
 
 ## Codex 사용 규칙
 
 - 현재 선택 범위 기반 요청:
   - 먼저 `excel_selection_context_mcp.get_active_selection(...)`
   - `workbook_path`, `sheet_name`, `range_a1` 확보
-  - 그다음 `excelcli -q`로 명시적 작업 실행
+  - 구조 파악, 요약, 읽기 질문이면 `excel` MCP
+  - 실제 수정이면 `excelcli -q`
 - 명시적 파일/시트/범위가 주어진 요청:
-  - 바로 `excelcli`
+  - 분석/탐색이면 `excel` MCP
+  - 명시적 수정이면 `excelcli`
 - 저장되지 않은 workbook:
-  - selection read-only
+  - selection은 read-only
   - write 금지
 - 긴 작업 또는 10개 이상 명령:
   - `excelcli -q batch`
@@ -156,11 +173,12 @@ excelcli -q session close --session <id> --save
 3. `install.ps1` 실행
 4. Codex 재시작
 
-번들 설치 후 자동으로 되는 일:
+번들 설치 시 자동으로 수행되는 일:
 
 - `%LOCALAPPDATA%\CodexExcelBundle\excel-selection-context\`에 설치
-- `~/.codex/config.toml`에 `excel_selection_context_mcp` 등록
+- `~/.codex/config.toml`에 `excel_selection_context_mcp`, `excel` 등록
 - `~/.codex/skills/excel-cli` 설치
+- `~/.codex/skills/excel-mcp` 설치
 - `...\third_party\excel-cli\`를 user PATH에 추가
 
 업데이트:
@@ -188,5 +206,4 @@ powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\CodexExcelBundle\exc
 - [packaging/README.bundle.md.tmpl](./packaging/README.bundle.md.tmpl)
 - [packaging/THIRD_PARTY_NOTICES.md.tmpl](./packaging/THIRD_PARTY_NOTICES.md.tmpl)
 - [packaging/third_party/excel-cli.json](./packaging/third_party/excel-cli.json)
-
-전체 전환 계획은 [PLAN.md](./PLAN.md)에 정리되어 있습니다.
+- [packaging/third_party/excel-mcp.json](./packaging/third_party/excel-mcp.json)
