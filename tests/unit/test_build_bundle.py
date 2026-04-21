@@ -149,3 +149,5 @@ def test_existing_bundle_mcp_exe_starts_past_ssl_import_when_bundle_present(tmp_
 
     combined_output = (result.stdout or "") + (result.stderr or "")
     assert "ImportError: DLL load failed while importing _ssl" not in combined_output
+    assert "Traceback" not in combined_output
+    assert "usage: excel-selection-context-mcp" in combined_output

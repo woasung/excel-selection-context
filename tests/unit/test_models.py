@@ -1,4 +1,5 @@
-from excel_selection_context.models import BlockedReason, SelectionResponse
+from excel_selection_context.models import BlockedReason, HealthResponse, SelectionResponse
+from excel_selection_context.version import current_app_version
 
 
 def test_not_running_response() -> None:
@@ -17,3 +18,14 @@ def test_blocked_response_sets_can_open_flag() -> None:
     )
     assert response.can_open_with_excel_mcp is False
 
+
+def test_health_response_defaults_to_current_app_version() -> None:
+    response = HealthResponse(
+        pid=1,
+        port=2,
+        started_at="2026-01-01T00:00:00Z",
+        excel_running=True,
+        excel_bound=False,
+    )
+
+    assert response.bridge_version == current_app_version()
