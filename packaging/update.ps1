@@ -2,10 +2,14 @@ param(
     [string]$InstallRoot = (Join-Path $env:LOCALAPPDATA "CodexExcelBundle\excel-selection-context"),
     [string]$ConfigPath = "",
     [string]$SkillsRoot = "",
+    [string]$AgentsPath = "",
     [string]$ReleaseInfoUrl = "",
     [string]$ReleaseInfoPath = "",
     [string]$BundleZipUrl = "",
     [string]$BundleZipPath = "",
+    [ValidateSet("User", "Process")]
+    [string]$PathScope = "User",
+    [switch]$SkipProcessCheck,
     [switch]$Force
 )
 
@@ -13,7 +17,7 @@ $ErrorActionPreference = "Stop"
 
 function Read-JsonFile {
     param([string]$Path)
-    return Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
+    return Get-Content -LiteralPath $Path -Raw -Encoding utf8 | ConvertFrom-Json
 }
 
 function Get-BundleManifestPath {
@@ -129,7 +133,7 @@ function Get-ReleaseInfo {
     }
 
     if ($ReleaseInfoPath) {
-        $json = Get-Content -LiteralPath $ReleaseInfoPath -Raw
+        $json = Get-Content -LiteralPath $ReleaseInfoPath -Raw -Encoding utf8
         return Get-ReleaseInfoFromJson -JsonText $json
     }
 
@@ -180,7 +184,9 @@ if (-not $Force) {
     }
 }
 
-Assert-UpdateSafe
+if (-not $SkipProcessCheck) {
+    Assert-UpdateSafe
+}
 
 $tempRoot = Join-Path $env:TEMP ("excel-selection-context-update-" + [guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Force -Path $tempRoot | Out-Null
@@ -201,9 +207,11 @@ try {
 
     $installParams = @{
         InstallRoot = $InstallRoot
+        PathScope = $PathScope
     }
     if ($ConfigPath) { $installParams.ConfigPath = $ConfigPath }
     if ($SkillsRoot) { $installParams.SkillsRoot = $SkillsRoot }
+    if ($AgentsPath) { $installParams.AgentsPath = $AgentsPath }
 
     & $installScript @installParams
 

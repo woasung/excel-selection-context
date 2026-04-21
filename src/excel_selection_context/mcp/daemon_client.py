@@ -23,6 +23,7 @@ from ..models import HealthResponse, SelectionRequest, SelectionResponse
 
 DETACHED_PROCESS = 0x00000008
 CREATE_NEW_PROCESS_GROUP = 0x00000200
+CREATE_NO_WINDOW = 0x08000000
 
 
 def _daemon_launch_command() -> list[str]:
@@ -88,7 +89,7 @@ def ensure_daemon_running() -> HealthResponse:
 
     subprocess.Popen(
         _daemon_launch_command(),
-        creationflags=DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP,
+        creationflags=DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         stdin=subprocess.DEVNULL,

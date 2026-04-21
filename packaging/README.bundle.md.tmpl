@@ -10,6 +10,7 @@
 - `third_party\excel-cli\excelcli.exe`
 - `skills\excel-mcp\...`
 - `skills\excel-cli\...`
+- `AGENTS.bundle.md`
 - `install.ps1`
 - `update.ps1`
 
@@ -35,6 +36,8 @@
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
+이 번들의 `excel-selection-context-mcp.exe`는 빌드에 사용된 Python 환경의 `libcrypto-3-x64.dll` / `libssl-3-x64.dll`을 명시적으로 포함하도록 패키징됩니다.
+
 기본 설치 경로:
 
 ```text
@@ -49,10 +52,12 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -InstallRoot "C:\Users\<U
 
 설치 시 자동으로 수행되는 일:
 
-- `excel_selection_context_mcp`를 `~/.codex/config.toml`에 등록
-- `excel` MCP를 `~/.codex/config.toml`에 등록
-- `excel-cli` skill을 `~/.codex/skills\excel-cli`에 설치
-- `excel-mcp` skill을 `~/.codex/skills\excel-mcp`에 설치
+- `CODEX_HOME`가 설정되어 있으면 그 경로, 아니면 `~/.codex/config.toml`에 `excel_selection_context_mcp`를 등록
+- `CODEX_HOME`가 설정되어 있으면 그 경로, 아니면 `~/.codex/config.toml`에 `excel` MCP를 등록
+- `CODEX_HOME`가 설정되어 있으면 그 경로, 아니면 `~/.codex/skills\excel-cli`에 `excel-cli` skill을 설치
+- `CODEX_HOME`가 설정되어 있으면 그 경로, 아니면 `~/.codex/skills\excel-mcp`에 `excel-mcp` skill을 설치
+- `CODEX_HOME`가 설정되어 있으면 그 경로, 아니면 `~/.codex/AGENTS.md`에 bundle 관리 블록을 추가
+- Codex가 `selection_daemon`을 자동 시작할 때 Windows 콘솔 창 없이 백그라운드에서 실행
 - `third_party\excel-cli\`를 user PATH에 추가
 
 ## 설치 후 확인
@@ -91,6 +96,8 @@ excelcli --version
 - `range_a1`
 - `workbook_saved = true`
 
+문제 조사나 수동 디버깅이 필요하면 번들의 `bin\excel-selection-daemon.exe`를 직접 실행하기보다 개발용 foreground 경로를 사용하세요.
+
 ## 업데이트
 
 설치가 끝난 뒤에는 설치 폴더의 `update.ps1`만 실행하면 됩니다.
@@ -116,6 +123,7 @@ powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
 - `excel_selection_context_mcp` config 블록 제거
 - `excel` config 블록 제거
 - bundle이 설치한 `excel-cli` / `excel-mcp` skill 제거
+- bundle이 관리하는 `AGENTS.md` 블록 제거
 - bundle이 추가한 PATH 항목 제거
 - 설치 폴더 제거
 

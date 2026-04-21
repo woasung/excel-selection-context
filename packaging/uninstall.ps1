@@ -1,17 +1,44 @@
 param(
     [string]$InstallRoot = (Join-Path $env:LOCALAPPDATA "CodexExcelBundle\excel-selection-context"),
     [string]$ConfigPath = "",
-    [string]$SkillsRoot = ""
+    [string]$SkillsRoot = "",
+    [string]$AgentsPath = "",
+    [ValidateSet("User", "Process")]
+    [string]$PathScope = "User"
 )
 
 $ErrorActionPreference = "Stop"
 
+$ManagedAgentsBlockStart = "<!-- BEGIN excel-selection-context-bundle -->"
+$ManagedAgentsBlockEnd = "<!-- END excel-selection-context-bundle -->"
+
+function Get-CodexHome {
+    if ($env:CODEX_HOME) {
+        return $env:CODEX_HOME
+    }
+    return Join-Path $env:USERPROFILE ".codex"
+}
+
 function Get-CodexConfigPath {
-    return Join-Path $env:USERPROFILE ".codex\config.toml"
+    return Join-Path (Get-CodexHome) "config.toml"
 }
 
 function Get-CodexSkillsRoot {
-    return Join-Path $env:USERPROFILE ".codex\skills"
+    return Join-Path (Get-CodexHome) "skills"
+}
+
+function Get-CodexAgentsPath {
+    return Join-Path (Get-CodexHome) "AGENTS.md"
+}
+
+function Backup-FileWithTimestamp {
+    param(
+        [string]$Path,
+        [string]$Label
+    )
+    $backupPath = "$Path.$Label-$(Get-Date -Format 'yyyyMMddHHmmss')"
+    Copy-Item -LiteralPath $Path -Destination $backupPath -Force
+    return $backupPath
 }
 
 function Get-McpBlockPattern {
@@ -38,8 +65,57 @@ function Remove-McpBlockIfMatches {
     return $ConfigText.Remove($match.Index, $match.Length).TrimEnd() + "`r`n"
 }
 
-function Remove-UserPathEntry {
-    param([string]$PathEntry)
+function Get-ManagedAgentsBlockPattern {
+    $startPattern = [regex]::Escape($ManagedAgentsBlockStart)
+    $endPattern = [regex]::Escape($ManagedAgentsBlockEnd)
+    return "(?ms)^$startPattern\r?\n.*?^$endPattern\r?\n?"
+}
+
+function Remove-ManagedAgentsBlock {
+    param([string]$ExistingText)
+    $pattern = Get-ManagedAgentsBlockPattern
+    if (-not [regex]::IsMatch($ExistingText, $pattern)) {
+        return $ExistingText
+    }
+
+    $withoutManagedBlock = [regex]::Replace($ExistingText, $pattern, "")
+    $normalized = $withoutManagedBlock -replace "`r`n", "`n"
+    $normalized = $normalized -replace "`r", "`n"
+    $normalized = $normalized.Trim("`n")
+    $normalized = [regex]::Replace($normalized, "\n{3,}", "`n`n")
+
+    if (-not $normalized) {
+        return ""
+    }
+
+    return ($normalized -replace "`n", "`r`n") + "`r`n"
+}
+
+function Get-PathScopeLabel {
+    param([string]$Scope)
+    if ($Scope -eq "Process") {
+        return "process PATH"
+    }
+    return "user PATH"
+}
+
+function Remove-PathEntry {
+    param(
+        [string]$PathEntry,
+        [string]$Scope
+    )
+    if ($Scope -eq "Process") {
+        if (-not $env:PATH) {
+            return $false
+        }
+        $parts = $env:PATH -split ";" | Where-Object { $_ -and $_ -ne $PathEntry }
+        $changed = ($parts.Count -ne ($env:PATH -split ";" | Where-Object { $_ }).Count)
+        if ($changed) {
+            $env:PATH = $parts -join ";"
+        }
+        return $changed
+    }
+
     $currentUserPath = [Environment]::GetEnvironmentVariable("PATH", "User")
     if (-not $currentUserPath) {
         return $false
@@ -65,7 +141,7 @@ function Remove-BundledSkill {
         return
     }
     try {
-        $marker = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json
+        $marker = Get-Content -LiteralPath $markerPath -Raw -Encoding utf8 | ConvertFrom-Json
         if ($marker.installRoot -eq $InstallRoot) {
             Remove-Item -LiteralPath $installedSkillRoot -Recurse -Force
             Write-Host "Removed skill: $installedSkillRoot"
@@ -77,9 +153,8 @@ function Remove-BundledSkill {
 
 $configPath = if ($ConfigPath) { $ConfigPath } else { Get-CodexConfigPath }
 if (Test-Path $configPath) {
-    $backupPath = "$configPath.uninstall.bak-$(Get-Date -Format 'yyyyMMddHHmmss')"
-    Copy-Item -LiteralPath $configPath -Destination $backupPath -Force
-    $config = Get-Content -LiteralPath $configPath -Raw
+    $backupPath = Backup-FileWithTimestamp -Path $configPath -Label "uninstall.bak"
+    $config = Get-Content -LiteralPath $configPath -Raw -Encoding utf8
     $selectionMcpPath = Join-Path $InstallRoot "bin\excel-selection-context-mcp.exe"
     $excelMcpPath = Join-Path $InstallRoot "third_party\excel-mcp\mcp-excel.exe"
     $config = Remove-McpBlockIfMatches -ConfigText $config -Name "excel_selection_context_mcp" -ExpectedCommand $selectionMcpPath
@@ -93,10 +168,21 @@ $skillsRootPath = if ($SkillsRoot) { $SkillsRoot } else { Get-CodexSkillsRoot }
 Remove-BundledSkill -SkillsRootPath $skillsRootPath -SkillName "excel-cli" -InstallRoot $InstallRoot
 Remove-BundledSkill -SkillsRootPath $skillsRootPath -SkillName "excel-mcp" -InstallRoot $InstallRoot
 
+$agentsPath = if ($AgentsPath) { $AgentsPath } else { Get-CodexAgentsPath }
+if (Test-Path $agentsPath) {
+    $agentsBackupPath = Backup-FileWithTimestamp -Path $agentsPath -Label "uninstall.bak"
+    $agentsContent = Get-Content -LiteralPath $agentsPath -Raw -Encoding utf8
+    $agentsContent = Remove-ManagedAgentsBlock -ExistingText $agentsContent
+    Set-Content -LiteralPath $agentsPath -Value $agentsContent -Encoding utf8
+    Write-Host "Updated AGENTS: $agentsPath"
+    Write-Host "Backup AGENTS: $agentsBackupPath"
+}
+
 $cliDir = Join-Path $InstallRoot "third_party\excel-cli"
-$pathRemoved = Remove-UserPathEntry -PathEntry $cliDir
+$pathRemoved = Remove-PathEntry -PathEntry $cliDir -Scope $PathScope
 if ($pathRemoved) {
-    Write-Host "Removed PATH entry: $cliDir"
+    $pathScopeLabel = Get-PathScopeLabel -Scope $PathScope
+    Write-Host "Removed $pathScopeLabel entry: $cliDir"
 }
 
 if (Test-Path $InstallRoot) {

@@ -26,6 +26,7 @@ MCP_MANIFEST_PATH = PACKAGING_DIR / "third_party" / "excel-mcp.json"
 APP_UPDATE_PATH = PACKAGING_DIR / "app-update.json"
 CLI_SKILL_SOURCE_DIR = PACKAGING_DIR / "skills" / "excel-cli"
 MCP_SKILL_SOURCE_DIR = PACKAGING_DIR / "skills" / "excel-mcp"
+AGENTS_TEMPLATE_PATH = PACKAGING_DIR / "AGENTS.bundle.md"
 
 
 def read_project_version() -> str:
@@ -51,24 +52,35 @@ def clean_artifacts() -> None:
     STAGING_DIR.mkdir(parents=True, exist_ok=True)
 
 
-def pyinstaller_binary_args() -> list[str]:
+def pyinstaller_binary_paths() -> list[Path]:
     binary_dir = Path(sys.executable).resolve().parent / "Library" / "bin"
     required = [
         "ffi.dll",
         "libbz2.dll",
         "libexpat.dll",
         "liblzma.dll",
+        "libcrypto-3-x64.dll",
+        "libssl-3-x64.dll",
     ]
-    args: list[str] = []
+    paths: list[Path] = []
     for dll in required:
         path = binary_dir / dll
         if not path.exists():
-            raise RuntimeError(f"Required DLL not found for bundle build: {path}")
+            raise RuntimeError(
+                f"Required DLL not found in active Python environment for bundle build: {path}"
+            )
+        paths.append(path)
+    return paths
+
+
+def pyinstaller_binary_args() -> list[str]:
+    args: list[str] = []
+    for path in pyinstaller_binary_paths():
         args.extend(["--add-binary", f"{path};."])
     return args
 
 
-def run_pyinstaller(entry: Path, name: str) -> Path:
+def run_pyinstaller(entry: Path, name: str, *, noconsole: bool = False) -> Path:
     cmd = [
         sys.executable,
         "-m",
@@ -96,6 +108,8 @@ def run_pyinstaller(entry: Path, name: str) -> Path:
         "win32com",
         str(entry),
     ]
+    if noconsole:
+        cmd.insert(6, "--noconsole")
     cmd[3:3] = pyinstaller_binary_args()
     subprocess.run(cmd, check=True, cwd=str(ROOT))
     exe = DIST_DIR / f"{name}.exe"
@@ -157,6 +171,9 @@ def stage_bundle(
     shutil.copy2(PACKAGING_DIR / "install.ps1", bundle_root / "install.ps1")
     shutil.copy2(PACKAGING_DIR / "uninstall.ps1", bundle_root / "uninstall.ps1")
     shutil.copy2(PACKAGING_DIR / "update.ps1", bundle_root / "update.ps1")
+    if not AGENTS_TEMPLATE_PATH.exists():
+        raise RuntimeError(f"Bundled AGENTS template not found: {AGENTS_TEMPLATE_PATH}")
+    shutil.copy2(AGENTS_TEMPLATE_PATH, bundle_root / "AGENTS.bundle.md")
 
     if not CLI_SKILL_SOURCE_DIR.exists():
         raise RuntimeError(f"Bundled CLI skill source not found: {CLI_SKILL_SOURCE_DIR}")
@@ -246,6 +263,7 @@ def main() -> int:
     daemon_exe = run_pyinstaller(
         ROOT / "scripts" / "entrypoint_daemon.py",
         "excel-selection-daemon",
+        noconsole=True,
     )
     excel_cli_exe = download_release_binary(cli_manifest, "excel-cli-extract")
     excel_mcp_exe = download_release_binary(mcp_manifest, "excel-mcp-extract")

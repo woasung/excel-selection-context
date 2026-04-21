@@ -27,6 +27,7 @@
 - `third_party\excel-cli\excelcli.exe`
 - `skills\excel-mcp\...`
 - `skills\excel-cli\...`
+- `AGENTS.bundle.md`
 - `install.ps1`
 - `update.ps1`
 - `uninstall.ps1`
@@ -40,6 +41,9 @@ pip install -e .[dev,packaging]
 $env:PYTHON = (Get-Command python).Source
 powershell -ExecutionPolicy Bypass -File .\scripts\build_bundle.ps1
 ```
+
+빌드 시 `excel-selection-context-mcp.exe`는 현재 활성 Python 환경의 `libcrypto-3-x64.dll` / `libssl-3-x64.dll`을 명시적으로 함께 번들링합니다.
+즉, 번들 빌드는 active build environment의 Python/OpenSSL 조합이 정상이어야 합니다.
 
 생성 위치:
 
@@ -176,9 +180,11 @@ excelcli -q session close --session <id> --save
 번들 설치 시 자동으로 수행되는 일:
 
 - `%LOCALAPPDATA%\CodexExcelBundle\excel-selection-context\`에 설치
-- `~/.codex/config.toml`에 `excel_selection_context_mcp`, `excel` 등록
-- `~/.codex/skills/excel-cli` 설치
-- `~/.codex/skills/excel-mcp` 설치
+- `CODEX_HOME`가 설정되어 있으면 그 경로, 아니면 `~/.codex/config.toml`에 `excel_selection_context_mcp`, `excel` 등록
+- `CODEX_HOME`가 설정되어 있으면 그 경로, 아니면 `~/.codex/skills/excel-cli` 설치
+- `CODEX_HOME`가 설정되어 있으면 그 경로, 아니면 `~/.codex/skills/excel-mcp` 설치
+- `CODEX_HOME`가 설정되어 있으면 그 경로, 아니면 `~/.codex/AGENTS.md`에 bundle 관리 블록 추가
+- Codex가 `selection_daemon`을 자동 시작할 때 Windows 콘솔 창 없이 백그라운드에서 실행
 - `...\third_party\excel-cli\`를 user PATH에 추가
 
 업데이트:
@@ -197,12 +203,18 @@ powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\CodexExcelBundle\exc
 - [scripts/build_bundle.ps1](./scripts/build_bundle.ps1)
 - [scripts/build_bundle.py](./scripts/build_bundle.py)
 
+디버깅 메모:
+
+- 일반 Codex 사용에서는 `selection_daemon`이 콘솔 창 없이 자동 시작됩니다.
+- 수동 디버깅이 필요하면 [scripts/run_daemon.ps1](./scripts/run_daemon.ps1)로 foreground 실행 경로를 사용합니다.
+
 번들 템플릿:
 
 - [packaging/install.ps1](./packaging/install.ps1)
 - [packaging/app-update.json](./packaging/app-update.json)
 - [packaging/update.ps1](./packaging/update.ps1)
 - [packaging/uninstall.ps1](./packaging/uninstall.ps1)
+- [packaging/AGENTS.bundle.md](./packaging/AGENTS.bundle.md)
 - [packaging/README.bundle.md.tmpl](./packaging/README.bundle.md.tmpl)
 - [packaging/THIRD_PARTY_NOTICES.md.tmpl](./packaging/THIRD_PARTY_NOTICES.md.tmpl)
 - [packaging/third_party/excel-cli.json](./packaging/third_party/excel-cli.json)
