@@ -6,6 +6,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from .version import current_app_version
+
 
 def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -35,7 +37,7 @@ class BridgeInfo(BaseModel):
 
 
 class HealthResponse(BaseModel):
-    bridge_version: str = "0.1.1"
+    bridge_version: str = Field(default_factory=current_app_version)
     pid: int
     port: int
     started_at: str

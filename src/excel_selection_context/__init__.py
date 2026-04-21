@@ -3,5 +3,5 @@
 __all__ = [
     "config",
     "models",
+    "version",
 ]
-
